@@ -28,6 +28,9 @@ class Clock {
     this.#n += 1;
     return new Date(Date.UTC(2026, 9, 15, 0, 0, this.#n)).toISOString();
   }
+  newId(): string {
+    return crypto.randomUUID();
+  }
 }
 
 /** A fetch that serves `handler`, optionally failing the next calls in a given way. */
@@ -79,6 +82,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
     taskId: TASK,
     request,
     fetch: fetchImpl,
+    deps: new Clock(),
     ...(level === Level.L2 ? { signer: Ed25519Signer.fromToolKey(agentKey) } : {}),
     ...(countersign === Countersign.HOST
       ? { hostKeySnapshot: { keys: [ordinaryJwk('h1', hostKey.publicKey, KeyRole.HOST)] } }
