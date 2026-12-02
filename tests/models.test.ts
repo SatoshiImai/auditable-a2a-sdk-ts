@@ -8,13 +8,13 @@ const REQUEST = {
   sessionId: '0199a3e1-0000-7000-8000-000000000001',
   level: 'L1',
   countersign: 'none',
-  expiresAt: '2099-11-15T00:00:00Z',
+  expiresAt: '2026-11-15T00:00:00Z',
 };
 
 describe('expiresAt (§7.1)', () => {
   it('requires seconds, as RFC 3339 does', () => {
     expect(auditRequestSchema.safeParse(REQUEST).success).toBe(true);
-    expect(auditRequestSchema.safeParse({ ...REQUEST, expiresAt: '2099-11-15T00:00Z' }).success).toBe(false);
+    expect(auditRequestSchema.safeParse({ ...REQUEST, expiresAt: '2026-11-15T00:00Z' }).success).toBe(false);
   });
 });
 

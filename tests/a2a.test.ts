@@ -37,6 +37,9 @@ class Clock {
     this.#n += 1;
     return new Date(Date.UTC(2026, 9, 15, 0, 0, this.#n)).toISOString();
   }
+  newId(): string {
+    return crypto.randomUUID();
+  }
 }
 
 /** A `fetch` that serves the agent's JSON-RPC as the SDK's express adapter does, without a network. */
@@ -138,7 +141,13 @@ async function setup(options: { required?: boolean; level?: Level; answerWithMes
       }
       if (audit?.request !== undefined) {
         sessions.set(audit.request.sessionId, taskId);
-        const task = new AuditedTask({ taskId, request: audit.request, fetch: auditFetch, timeoutMs: 100 });
+        const task = new AuditedTask({
+          taskId,
+          request: audit.request,
+          fetch: auditFetch,
+          timeoutMs: 100,
+          deps: new Clock(),
+        });
         try {
           await using action = await task.action('db.read', TABLE, { mutates: false, egress: false });
           action.succeeded();
@@ -204,13 +213,13 @@ async function setup(options: { required?: boolean; level?: Level; answerWithMes
       auditDown = down;
     },
     open: async () => {
-      const opened = await host.openSession({ delegate: AGENT, expiresAt: '2099-11-15T00:00:00Z' });
+      const opened = await host.openSession({ delegate: AGENT, expiresAt: '2026-11-15T00:00:00Z' });
       return {
         auditEndpoint: { url: AUDIT, authentication: opened.authentication },
         sessionId: opened.sessionId,
         level: Level.L1,
         countersign: Countersign.NONE,
-        expiresAt: '2099-11-15T00:00:00Z',
+        expiresAt: '2026-11-15T00:00:00Z',
       };
     },
     send: async (request, metadata) => {

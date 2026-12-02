@@ -74,7 +74,7 @@ async function setup(
   } = {},
 ) {
   const countersign = options.countersign ?? Countersign.NONE;
-  const expiresAt = options.expiresAt ?? '2099-11-15T00:00:00Z';
+  const expiresAt = options.expiresAt ?? '2026-11-15T00:00:00Z';
   let hostKey = generateToolKey(keyIdOf(HOST_KEYS, 'h1'));
   const jwks = () => {
     const { amcp_role: _role, ...jwk } = publicJwk(
@@ -297,6 +297,7 @@ describe('an access written as performing, across a restart after the host keys 
       credentials: { authentication: request.auditEndpoint.authentication },
       fetch: fetchImpl,
       fetchHostKeys,
+      deps: new Clock(),
     });
     expect(resumed.state).toBe('continue');
     expect(
@@ -369,6 +370,7 @@ describe('a session entry whose acknowledgement was lost (§5.5)', () => {
       selfLedger: await SelfLedger.open(repository, TASK),
       credentials: { authentication: request.auditEndpoint.authentication },
       fetch: fetchImpl,
+      deps: new Clock(),
     });
     expect(resumed.state).toBe('continue');
   });

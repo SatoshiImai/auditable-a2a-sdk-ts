@@ -28,6 +28,9 @@ class Clock {
     this.#n += 1;
     return new Date(Date.UTC(2026, 9, 15, 0, 0, this.#n)).toISOString();
   }
+  newId(): string {
+    return crypto.randomUUID();
+  }
 }
 
 /** A fetch that serves `handler`, optionally failing the next calls in a given way. */
@@ -60,7 +63,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
   });
   const opened = await host.openSession({
     delegate: 'https://agent.example',
-    expiresAt: '2099-11-15T00:00:00Z',
+    expiresAt: '2026-11-15T00:00:00Z',
     ...(level === Level.L2
       ? { attestationKeys: AGENT_KEYS, keySnapshot: { keys: [ordinaryJwk('a1', agentKey.publicKey, KeyRole.TOOL)] } }
       : {}),
@@ -71,7 +74,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
     sessionId: opened.sessionId,
     level,
     countersign,
-    expiresAt: '2099-11-15T00:00:00Z',
+    expiresAt: '2026-11-15T00:00:00Z',
     ...(countersign === Countersign.HOST ? { hostKeys: HOST_KEYS } : {}),
   };
   const { fetchImpl, failures } = fetchTo(createAuditEndpointHandler(host));
@@ -79,6 +82,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
     taskId: TASK,
     request,
     fetch: fetchImpl,
+    deps: new Clock(),
     ...(level === Level.L2 ? { signer: Ed25519Signer.fromToolKey(agentKey) } : {}),
     ...(countersign === Countersign.HOST
       ? { hostKeySnapshot: { keys: [ordinaryJwk('h1', hostKey.publicKey, KeyRole.HOST)] } }
@@ -200,7 +204,7 @@ describe('a countersigning key (§7.1, §10.2)', () => {
       countersigner: new Ed25519Countersigner(hostKey.keyId, hostKey.privateKey),
     });
     await expect(
-      host.openSession({ delegate: 'https://agent.example', expiresAt: '2099-11-15T00:00:00Z', hostKeys: HOST_KEYS }),
+      host.openSession({ delegate: 'https://agent.example', expiresAt: '2026-11-15T00:00:00Z', hostKeys: HOST_KEYS }),
     ).rejects.toThrow('§7.1');
   });
 });
