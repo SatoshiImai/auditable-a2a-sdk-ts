@@ -74,7 +74,7 @@ async function setup(
   } = {},
 ) {
   const countersign = options.countersign ?? Countersign.NONE;
-  const expiresAt = options.expiresAt ?? '2026-11-15T00:00:00Z';
+  const expiresAt = options.expiresAt ?? '2099-11-15T00:00:00Z';
   let hostKey = generateToolKey(keyIdOf(HOST_KEYS, 'h1'));
   const jwks = () => {
     const { amcp_role: _role, ...jwk } = publicJwk(

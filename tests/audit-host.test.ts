@@ -67,7 +67,7 @@ async function post(
   return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
 }
 
-async function l1(expiresAt = '2026-11-15T00:00:00Z') {
+async function l1(expiresAt = '2099-11-15T00:00:00Z') {
   const store = new InMemorySessionStore();
   const repository = new InMemoryLedgerRepository();
   const host = A2aAuditHost.create('client-a', Level.L1, Countersign.NONE, { store, repository, clock: new Clock() });
@@ -197,7 +197,7 @@ describe('a refused outcome is acknowledged only once recorded (§6.3)', () => {
       repository,
       clock: new Clock(),
     });
-    const opened = await failing.openSession({ delegate: 'https://agent.example', expiresAt: '2026-11-15T00:00:00Z' });
+    const opened = await failing.openSession({ delegate: 'https://agent.example', expiresAt: '2099-11-15T00:00:00Z' });
     const failingHandler = createAuditEndpointHandler(failing);
     const answer = await post(failingHandler, opened.authentication, {
       taskId: TASK,
@@ -221,7 +221,7 @@ describe('Level 2 (§5.1, §10.2)', () => {
     });
     const opened = await host.openSession({
       delegate: 'https://agent.example',
-      expiresAt: '2026-11-15T00:00:00Z',
+      expiresAt: '2099-11-15T00:00:00Z',
       attestationKeys: JWKS_URL,
       keySnapshot: { keys: [jwk(toolKey, 'k1'), jwk(otherKey, 'k2')] },
     });
@@ -256,7 +256,7 @@ describe('Level 2 (§5.1, §10.2)', () => {
     await expect(
       host.openSession({
         delegate: 'https://agent.example',
-        expiresAt: '2026-11-15T00:00:00Z',
+        expiresAt: '2099-11-15T00:00:00Z',
         attestationKeys: JWKS_URL,
         keySnapshot: { keys: [noAlg] },
       }),
@@ -268,7 +268,7 @@ describe('a restart of the audit host (§5.6)', () => {
   it('keeps every session open, seals outcomes owed, and keeps an ended session ended', async () => {
     const { host, store, repository, sessionId, authentication, handler } = await l1();
     await post(handler, authentication, { taskId: TASK, event: event(sessionId, 1) });
-    const second = await host.openSession({ delegate: 'https://agent.example', expiresAt: '2026-11-15T00:00:00Z' });
+    const second = await host.openSession({ delegate: 'https://agent.example', expiresAt: '2099-11-15T00:00:00Z' });
     await host.endSession(second.sessionId);
 
     const resumed = await A2aAuditHost.resume('client-a', Level.L1, Countersign.NONE, {
@@ -332,7 +332,7 @@ describe('the version a session is opened for (§4.1, §5.1)', () => {
       host.openSession({
         version: 'https://timberlandchapel.com/a2a/extensions/auditable-a2a/0.2',
         delegate: 'https://agent.example',
-        expiresAt: '2026-11-15T00:00:00Z',
+        expiresAt: '2099-11-15T00:00:00Z',
       }),
     ).rejects.toThrow(/0\.2/);
   });
@@ -372,7 +372,7 @@ describe('a session store that fails (§5.1, §5.6)', () => {
     const host = A2aAuditHost.create('client-a', Level.L1, Countersign.NONE, { store: flaky, clock: new Clock() });
     const { sessionId, authentication } = await host.openSession({
       delegate: 'https://agent.example',
-      expiresAt: '2026-11-15T00:00:00Z',
+      expiresAt: '2099-11-15T00:00:00Z',
     });
     const handler = createAuditEndpointHandler(host);
     failing = true;
@@ -396,7 +396,7 @@ describe('a signer_seq decided by a refusal, across a restart (§5.6)', () => {
     const host = A2aAuditHost.create('client-a', Level.L2, Countersign.NONE, { store, repository, clock: new Clock() });
     const { sessionId, authentication } = await host.openSession({
       delegate: 'https://agent.example',
-      expiresAt: '2026-11-15T00:00:00Z',
+      expiresAt: '2099-11-15T00:00:00Z',
       attestationKeys: JWKS_URL,
       keySnapshot: { keys: [jwk] },
     });
@@ -439,7 +439,7 @@ describe('an anomaly the session store could not keep (§6.3)', () => {
     const host = A2aAuditHost.create('client-a', Level.L2, Countersign.NONE, { store: flaky, clock: new Clock() });
     const { sessionId, authentication } = await host.openSession({
       delegate: 'https://agent.example',
-      expiresAt: '2026-11-15T00:00:00Z',
+      expiresAt: '2099-11-15T00:00:00Z',
       attestationKeys: JWKS_URL,
       keySnapshot: { keys: [jwk] },
     });

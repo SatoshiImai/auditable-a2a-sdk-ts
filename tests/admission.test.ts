@@ -21,7 +21,7 @@ const REQUEST: AuditRequest = {
   level: Level.L2,
   countersign: Countersign.HOST,
   hostKeys: 'https://audit.client.example/keys.json',
-  expiresAt: '2026-11-15T00:00:00Z',
+  expiresAt: '2099-11-15T00:00:00Z',
 };
 const DECLARATION = {
   required: false,
@@ -87,7 +87,7 @@ describe('a request that creates a Task (§4.3 - §4.5)', () => {
   });
 
   it('rejects a schema-invalid auditRequest at the field that failed', async () => {
-    const metadata = { [EXTENSION_URI]: { auditRequest: { ...REQUEST, expiresAt: '2026-11-15' } } };
+    const metadata = { [EXTENSION_URI]: { auditRequest: { ...REQUEST, expiresAt: '2099-11-15' } } };
     expect(await admit({ metadata })).toMatchObject({
       kind: 'invalid',
       rejection: { field: `${FIELD}.auditRequest.expiresAt` },

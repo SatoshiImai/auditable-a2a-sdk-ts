@@ -53,7 +53,7 @@ async function l1() {
   });
   const { sessionId, authentication } = await host.openSession({
     delegate: 'https://agent.example',
-    expiresAt: '2026-11-15T00:00:00Z',
+    expiresAt: '2099-11-15T00:00:00Z',
   });
   const handler = createAuditEndpointHandler(host);
   const send = async (body: unknown, auth: IssuedAuthentication = authentication) => {
@@ -158,7 +158,7 @@ describe('check 1: one key per session (§5.1, §11)', () => {
     });
     const opened = await host.openSession({
       delegate: 'https://agent.example',
-      expiresAt: '2026-11-15T00:00:00Z',
+      expiresAt: '2099-11-15T00:00:00Z',
       attestationKeys: AGENT_KEYS,
       keySnapshot: { keys: [jwk] },
     });

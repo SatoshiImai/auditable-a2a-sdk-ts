@@ -204,13 +204,13 @@ async function setup(options: { required?: boolean; level?: Level; answerWithMes
       auditDown = down;
     },
     open: async () => {
-      const opened = await host.openSession({ delegate: AGENT, expiresAt: '2026-11-15T00:00:00Z' });
+      const opened = await host.openSession({ delegate: AGENT, expiresAt: '2099-11-15T00:00:00Z' });
       return {
         auditEndpoint: { url: AUDIT, authentication: opened.authentication },
         sessionId: opened.sessionId,
         level: Level.L1,
         countersign: Countersign.NONE,
-        expiresAt: '2026-11-15T00:00:00Z',
+        expiresAt: '2099-11-15T00:00:00Z',
       };
     },
     send: async (request, metadata) => {

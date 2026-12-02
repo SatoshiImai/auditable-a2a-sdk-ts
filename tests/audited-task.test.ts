@@ -60,7 +60,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
   });
   const opened = await host.openSession({
     delegate: 'https://agent.example',
-    expiresAt: '2026-11-15T00:00:00Z',
+    expiresAt: '2099-11-15T00:00:00Z',
     ...(level === Level.L2
       ? { attestationKeys: AGENT_KEYS, keySnapshot: { keys: [ordinaryJwk('a1', agentKey.publicKey, KeyRole.TOOL)] } }
       : {}),
@@ -71,7 +71,7 @@ async function setup(level: Level = Level.L1, countersign: Countersign = Counter
     sessionId: opened.sessionId,
     level,
     countersign,
-    expiresAt: '2026-11-15T00:00:00Z',
+    expiresAt: '2099-11-15T00:00:00Z',
     ...(countersign === Countersign.HOST ? { hostKeys: HOST_KEYS } : {}),
   };
   const { fetchImpl, failures } = fetchTo(createAuditEndpointHandler(host));
@@ -200,7 +200,7 @@ describe('a countersigning key (§7.1, §10.2)', () => {
       countersigner: new Ed25519Countersigner(hostKey.keyId, hostKey.privateKey),
     });
     await expect(
-      host.openSession({ delegate: 'https://agent.example', expiresAt: '2026-11-15T00:00:00Z', hostKeys: HOST_KEYS }),
+      host.openSession({ delegate: 'https://agent.example', expiresAt: '2099-11-15T00:00:00Z', hostKeys: HOST_KEYS }),
     ).rejects.toThrow('§7.1');
   });
 });
