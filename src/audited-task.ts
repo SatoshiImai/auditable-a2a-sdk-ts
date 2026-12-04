@@ -19,6 +19,7 @@ import { AUDIT_SESSION_KIND, EXECUTION_REPORT_ACTION_TYPE, type Execution } from
 import { type FetchHostKeys, fetchHostKeysWith, type HostKeySet, HostKeysVerifier } from './host-keys';
 import {
   ABORT_REASONS,
+  AMCP_SPEC_VERSION,
   type AuditRequest,
   type AuditSession,
   type AuditStatus,
@@ -150,6 +151,7 @@ export class AuditedTask {
     this.#session = new AmcpSession(this.#client, request.sessionId, {
       // Polluted Stop is REQUIRED at both levels (§8.3).
       pollutedStop: true,
+      specVersion: AMCP_SPEC_VERSION,
       deps: recording,
       ...(options.signer === undefined ? {} : { signer: options.signer }),
       ...(countersigned

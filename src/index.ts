@@ -53,6 +53,7 @@ export { keyIdOf, registryFromJwks } from './keys';
 export {
   ABORT_REASONS,
   type AgentCardParams,
+  AMCP_SPEC_VERSION,
   AUTH_CREDENTIALS_PATTERN,
   AUTH_SCHEME_PATTERN,
   type AuditCredentials,
@@ -107,4 +108,4 @@ export {
   verifyA2aLedger,
 } from './verify';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';

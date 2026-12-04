@@ -1,6 +1,6 @@
 {
   "name": "auditable-a2a-sdk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Auditable A2A SDK — write-ahead audit of a delegated A2A Task into the Client's ledger (auditable-a2a/0.1, over auditable-mcp/0.4).",
   "type": "module",
   "license": "Apache-2.0",
@@ -58,7 +58,7 @@
     "spec:sync": "tsx scripts/sync-spec.ts"
   },
   "dependencies": {
-    "auditable-mcp-sdk": "git+https://github.com/SatoshiImai/auditable-mcp-sdk-ts.git#v0.4.0",
+    "auditable-mcp-sdk": "git+https://github.com/SatoshiImai/auditable-mcp-sdk-ts.git#v0.5.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {

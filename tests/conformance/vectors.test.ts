@@ -1,8 +1,8 @@
-import { auditEventSchema, canonicalize, sha256Hex } from 'auditable-mcp-sdk';
+import { canonicalize, firstValidationError, sha256Hex } from 'auditable-mcp-sdk';
 import { describe, expect, it } from 'vitest';
 import { type ExecutionReportInput, executionReport } from '../../src/execution-report';
 import { keyIdOf } from '../../src/keys';
-import type { AgentCardParams, AuditRequest, SessionPosition } from '../../src/models';
+import { type AgentCardParams, AMCP_SPEC_VERSION, type AuditRequest, type SessionPosition } from '../../src/models';
 import { negotiate } from '../../src/negotiate';
 import { checkPosition, type HeldState } from '../../src/position';
 import { loadVector } from '../vectors';
@@ -48,7 +48,7 @@ describe('execution reports (§8.6)', () => {
     it(vector.name, () => {
       const event = executionReport(vector.input, vector.outcome);
       expect(event).toEqual(vector.event);
-      expect(auditEventSchema.safeParse(event).success).toBe(true);
+      expect(firstValidationError(event, AMCP_SPEC_VERSION)).toBeNull();
       expect(canonicalize(event)).toBe(vector.canonical);
       expect(sha256Hex(vector.canonical)).toBe(vector.sha256);
     });

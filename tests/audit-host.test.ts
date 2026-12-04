@@ -7,14 +7,13 @@ import {
   KeyRole,
   publicJwk,
   RepositoryError,
-  SPEC_VERSION,
 } from 'auditable-mcp-sdk';
 import { describe, expect, it } from 'vitest';
 import { A2aAuditHost, type IssuedAuthentication } from '../src/audit-host';
 import { createAuditEndpointHandler } from '../src/endpoint-handler';
 import { executionReport } from '../src/execution-report';
 import { keyIdOf } from '../src/keys';
-import { Countersign, EXTENSION_URI, Level } from '../src/models';
+import { AMCP_SPEC_VERSION, Countersign, EXTENSION_URI, Level } from '../src/models';
 import { InMemorySessionStore } from '../src/session-store';
 
 const ENDPOINT = 'https://audit.client.example/a2a';
@@ -36,7 +35,7 @@ function id(n: number): string {
 function event(sessionId: string, n: number, outcome = 'attempted', extra: Record<string, unknown> = {}) {
   return {
     id: id(n),
-    spec_version: SPEC_VERSION,
+    spec_version: AMCP_SPEC_VERSION,
     ts: '2026-10-15T00:00:00.000Z',
     session_id: sessionId,
     action_type: 'db.read',

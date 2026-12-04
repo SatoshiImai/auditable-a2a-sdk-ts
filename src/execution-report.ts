@@ -1,6 +1,6 @@
 /** §8.6: the execution report, an a-MCP attempt and its `success` outcome in a fixed shape. */
 
-import { SPEC_VERSION } from 'auditable-mcp-sdk';
+import { AMCP_SPEC_VERSION } from './models';
 
 export const EXECUTION_REPORT_ACTION_TYPE = 'a2a.execution-report';
 export const AUDIT_SESSION_KIND = 'a2a.audit-session';
@@ -26,7 +26,7 @@ export function executionReport(
 ): Record<string, unknown> {
   return {
     id: input.id,
-    spec_version: SPEC_VERSION,
+    spec_version: AMCP_SPEC_VERSION,
     ts: input.ts,
     session_id: input.sessionId,
     action_type: EXECUTION_REPORT_ACTION_TYPE,
