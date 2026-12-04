@@ -12,11 +12,16 @@ import {
   type NegotiationResult,
   negotiate as negotiateCapability,
   type SessionNumbering,
-  SPEC_VERSION,
   unavailable,
 } from 'auditable-mcp-sdk';
-import type { AuthenticationInfo, Countersign, Level, SessionPosition } from './models';
-import { sessionPositionSchema } from './models';
+import {
+  AMCP_SPEC_VERSION,
+  type AuthenticationInfo,
+  type Countersign,
+  type Level,
+  type SessionPosition,
+  sessionPositionSchema,
+} from './models';
 import type { JournalEntry } from './self-ledger';
 
 /** Why the last submission was not answered as it should have been, for `auditStatus` (§7.3). */
@@ -74,7 +79,7 @@ export class AuditEndpointClient implements AuditTransport {
     this.#token = options.token;
     this.#taskId = options.taskId;
     this.#host = {
-      spec_version: SPEC_VERSION,
+      spec_version: AMCP_SPEC_VERSION,
       level: options.level,
       attempt: 'request',
       countersign: options.countersign,

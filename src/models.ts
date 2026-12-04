@@ -1,9 +1,12 @@
 /** Zod schemas for the wire structures (§3.1, §6, §7), held to `spec/schema/` by the schema-drift test. */
 
+import { EARLIER_EMITTED_SPEC_VERSION } from 'auditable-mcp-sdk';
 import { z } from 'zod';
 
 /** This version's extension URI (§4.1). */
 export const EXTENSION_URI = 'https://timberlandchapel.com/a2a/extensions/auditable-a2a/0.1';
+/** The a-MCP version this extension's URI fixes its events at, `auditable-mcp/0.4` (§4.1). */
+export const AMCP_SPEC_VERSION = EARLIER_EMITTED_SPEC_VERSION;
 
 /** A lowercase RFC 9562 UUID of versions 1-8, never nil: an a-MCP audit session id (a-MCP §6.3). */
 export const SESSION_ID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';

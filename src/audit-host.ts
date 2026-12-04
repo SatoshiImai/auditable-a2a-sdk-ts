@@ -21,13 +21,13 @@ import {
   reject,
   type SealedRecord,
   type SignatureVerifier,
-  SPEC_VERSION,
   SystemClock,
   unavailable,
 } from 'auditable-mcp-sdk';
 import { EXECUTION_REPORT_ACTION_TYPE, isExecutionReport } from './execution-report';
 import { registryFromJwks } from './keys';
 import {
+  AMCP_SPEC_VERSION,
   type AuditSubmission,
   auditSubmissionSchema,
   Countersign,
@@ -131,7 +131,7 @@ export class A2aAuditHost {
     const verifier: SignatureVerifier = { verify: (event) => (self as A2aAuditHost).#verify(event) };
     const host = new AuditHost(
       partition,
-      { spec_version: SPEC_VERSION, level, attempt: 'request', countersign },
+      { spec_version: AMCP_SPEC_VERSION, level, attempt: 'request', countersign },
       {
         ...(level === Level.L2 ? { verifier } : {}),
         ...(options.countersigner === undefined ? {} : { countersigner: options.countersigner }),
@@ -156,7 +156,7 @@ export class A2aAuditHost {
     const verifier: SignatureVerifier = { verify: (event) => (self as A2aAuditHost).#verify(event) };
     const host = await AuditHost.resume(
       partition,
-      { spec_version: SPEC_VERSION, level, attempt: 'request', countersign },
+      { spec_version: AMCP_SPEC_VERSION, level, attempt: 'request', countersign },
       {
         repository: options.repository,
         openSessions: states.map(
