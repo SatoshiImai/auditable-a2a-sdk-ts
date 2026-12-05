@@ -99,6 +99,7 @@ export {
 
 export {
   A2aFinding,
+  type A2aVerifyCheckpoint,
   type A2aVerifyReport,
   type Finding,
   type RecordAfterClose,
@@ -108,4 +109,4 @@ export {
   verifyA2aLedger,
 } from './verify';
 
-export const VERSION = '0.1.2';
+export const VERSION = '0.1.3';
