@@ -3,6 +3,13 @@
 Changes to the Auditable A2A TypeScript SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.3 - 2026-12-05
+
+- **Verification goes on from a checkpoint.** `verifyA2aLedger` returns a `checkpoint` and takes `resumeFrom`: given
+  the records sealed since, it reports what a verification of the whole partition would. a-MCP's recomputation goes
+  on from its own checkpoint; §11's checks run again over every record read, against the sessions as passed.
+- Depends on `auditable-mcp-sdk` `v0.5.1`, which adds the checkpoint to a-MCP's verification.
+
 ## 0.1.2 - 2026-12-04
 
 - Depends on `auditable-mcp-sdk` `v0.5.0`, which implements `auditable-mcp/0.5`. The events of `auditable-a2a/0.1`

@@ -75,11 +75,11 @@ SDK wraps are the ones the SDK serves every binding with. The tests and the walk
 Releases are published as tags of this repository, not to the npm registry:
 
 ```bash
-npm install git+https://github.com/SatoshiImai/auditable-a2a-sdk-ts.git#v0.1.2
+npm install git+https://github.com/SatoshiImai/auditable-a2a-sdk-ts.git#v0.1.3
 npm install @a2a-js/sdk   # for auditable-a2a-sdk/a2a
 ```
 
-It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-ts) `v0.5.0`, installed the
+It depends on [`auditable-mcp-sdk`](https://github.com/SatoshiImai/auditable-mcp-sdk-ts) `v0.5.1`, installed the
 same way. ESM-only. Requires Node.js 20+; the core runs wherever Web Crypto and `fetch` do.
 
 | Import | Contents |
@@ -310,6 +310,26 @@ report.unchecked; // what could not be checked: a session of a version not imple
 Pass the sessions as the audit host stores them (`SessionState`): each is read by the rules of the version it was
 opened for, and whether its records must be countersigned comes from its own `countersign`. A session of a version
 this verifier does not implement is reported as unchecked, not as a finding.
+
+A partition that keeps growing need not be recomputed from genesis each time. Keep the `checkpoint` a report
+returns, and verify only the records sealed since, going on from it; the report is the one a verification of the
+whole partition would return.
+
+```ts
+const first = verifyA2aLedger(records, sessions);
+// later, once the partition has grown
+const report = verifyA2aLedger(newRecords, sessions, { resumeFrom: first.checkpoint });
+```
+
+Only a-MCP's recomputation goes on from where it stopped (its `resumeFrom`, with what its README says of it). The
+checks of §11 run again over every record read, against the sessions as you pass them then: a session that has
+ended since changes what they find. The checkpoint keeps of each record only the fields those checks read. It is
+made only by a verification, and is refused if made up, once whether records must be countersigned has changed,
+once a Level-2 session is passed where none was before or none where one was, or once a session holding records before the
+checkpoint is passed otherwise
+(its level, version or key snapshot, or whether it is passed at all). Verify the whole partition then: a-MCP does not
+check again the signatures before the checkpoint, which were checked against the sessions as they were. A session
+first seen after the checkpoint is no reason to refuse.
 
 ### Notes
 

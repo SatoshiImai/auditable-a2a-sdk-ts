@@ -4,12 +4,14 @@
  */
 
 import {
+  AmcpUsageError,
   type CountersignatureChecker,
   type ExpectedIdentity,
   KeyRegistryVerifier,
   KeyRole,
   type SealedRecord,
   type SignatureChecker,
+  type VerifyCheckpoint,
   type VerifyReport,
   verifyLedger,
 } from 'auditable-mcp-sdk';
@@ -71,10 +73,97 @@ export interface A2aVerifyReport {
   unchecked: string[];
   /** True when neither a-MCP nor this extension found anything and nothing was left unchecked. */
   complete: boolean;
+  /** Where this verification stopped, to go on from with `resumeFrom` once the partition has grown. */
+  checkpoint: A2aVerifyCheckpoint;
+}
+
+/**
+ * Where a verification of a partition stopped (a-MCP's checkpoint, and what §11's checks read of each record), so
+ * that a later verification of the records sealed since reports what one of the whole partition would.
+ *
+ * Opaque, and made only by `verifyA2aLedger`: it always stands on a partition this verifier recomputed from
+ * genesis. §11's checks are run again over every record read, against the sessions as they stand then, since a
+ * session that has since ended changes what they find; only a-MCP's recomputation goes on from where it stopped.
+ */
+export interface A2aVerifyCheckpoint {
+  /** How many records the verification has read: the `seq` the next record must carry. */
+  readonly count: number;
+  /** The recomputed `record_hash` of the last record read. */
+  readonly computedDigest: string;
+}
+
+/** What §11's checks read of a record: the fields they compare, and nothing of what an operation carried. */
+type ReadRecord = Pick<SealedRecord, 'seq'> & { event: Record<string, unknown> };
+
+interface A2aCheckpointState {
+  amcp: VerifyCheckpoint;
+  read: readonly ReadRecord[];
+  countersignatureRequired: boolean;
+  /** For each session a record before the checkpoint belongs to, what its signatures were checked against. */
+  checkedAgainst: ReadonlyMap<string, string>;
+  /** Whether any Level-2 session was passed, which decides whether a-MCP had a signature checker. */
+  level2: boolean;
+}
+
+/** A value as one string, its object keys in order, so two equal snapshots read alike. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+/**
+ * What a session's records were checked against (§5.1): its level, the version it was opened for, and its key
+ * snapshot; or that it was not passed at all. a-MCP does not check again what came before a checkpoint, so a
+ * session whose answer would differ now cannot be gone on with.
+ */
+function checkedAgainstOf(sessions: readonly SessionEvidence[], sessionId: string): string {
+  // Every entry passed under the id: which of them a checker is built from is the verifier's to choose.
+  const entries = sessions.filter((session) => session.sessionId === sessionId);
+  if (entries.length === 0) return 'absent';
+  return stable(
+    entries.map((session) => [
+      session.level,
+      session.version ?? null,
+      session.attestationKeys ?? null,
+      session.keySnapshot ?? null,
+    ]),
+  );
+}
+
+// A checkpoint is a frozen handle; its state is held here, out of the caller's reach, so it cannot be made up.
+const checkpointStates = new WeakMap<A2aVerifyCheckpoint, A2aCheckpointState>();
+
+const READ_FIELDS = ['id', 'session_id', 'key_id', 'outcome', 'action_type'] as const;
+// An execution report is read whole by `isExecutionReport`; it is small, and fixed by §8.6.
+const REPORT_FIELDS = ['mutates', 'egress', 'target_resource', 'action_context'] as const;
+
+function readOf(record: SealedRecord): ReadRecord {
+  const event: Record<string, unknown> = {};
+  const source: unknown = record.event;
+  if (!isRecord(source)) return { seq: record.seq, event };
+  const fields: readonly string[] =
+    source.action_type === EXECUTION_REPORT_ACTION_TYPE ? [...READ_FIELDS, ...REPORT_FIELDS] : READ_FIELDS;
+  for (const field of fields) {
+    // A copy: a caller that changes its records afterwards does not change what a later verification reads.
+    if (field in source) event[field] = structuredClone(source[field]);
+  }
+  return { seq: record.seq, event };
 }
 
 export interface VerifyA2aOptions {
   anchoredDigest?: string;
+  /**
+   * Go on from where an earlier verification of the same partition stopped: pass the `checkpoint` its report
+   * returned, and in `records` only the records sealed since. The report is the one a verification of the whole
+   * partition would return. Pass the same checker and out-of-band inputs as the verification that made it.
+   */
+  resumeFrom?: A2aVerifyCheckpoint;
   countersignatureChecker?: CountersignatureChecker;
   /** Whether every record must be countersigned; by default, whether any session was opened with `countersign: "host"`. */
   countersignatureRequired?: boolean;
@@ -138,8 +227,10 @@ export function verifyA2aLedger(
     : undefined;
   const countersignatureRequired =
     options.countersignatureRequired ?? sessions.some((session) => session.countersign === Countersign.HOST);
+  const resumed = resumedState(options.resumeFrom, countersignatureRequired, sessions, anyLevel2);
 
   const amcp = verifyLedger(records, {
+    ...(resumed === undefined ? {} : { resumeFrom: resumed.amcp }),
     ...(options.anchoredDigest === undefined ? {} : { anchoredDigest: options.anchoredDigest }),
     ...(options.countersignatureChecker === undefined
       ? {}
@@ -152,7 +243,7 @@ export function verifyA2aLedger(
   const findings: Finding[] = [];
   const resolvedAfterEnd: string[] = [];
   const recordsAfterClose: RecordAfterClose[] = [];
-  const add = (code: A2aFinding, session: SessionEvidence, record: SealedRecord, detail: string) =>
+  const add = (code: A2aFinding, session: SessionEvidence, record: ReadRecord, detail: string) =>
     findings.push({
       code,
       tier1: TIER1_FALLBACK[code],
@@ -162,7 +253,9 @@ export function verifyA2aLedger(
       detail,
     });
 
-  const sealedIn = (sessionId: string) => records.filter((record) => record.event.session_id === sessionId);
+  // §11's checks read every record of the partition, those read before the checkpoint included.
+  const read: ReadRecord[] = [...(resumed?.read ?? []), ...records.map(readOf)];
+  const sealedIn = (sessionId: string) => read.filter((record) => record.event.session_id === sessionId);
 
   for (const session of known) {
     const own = sealedIn(session.sessionId);
@@ -266,13 +359,36 @@ export function verifyA2aLedger(
     }
   }
 
-  for (const record of records) {
+  for (const record of read) {
     const sessionId = record.event.session_id;
     if (typeof sessionId === 'string' && !bySession.has(sessionId)) {
       unchecked.push(`session ${sessionId}: no session record`);
     }
   }
 
+  const amcpCheckpoint = amcp.checkpoint;
+  if (amcpCheckpoint === undefined) {
+    throw new Error('a-MCP returned no checkpoint; auditable-mcp-sdk 0.5.1 or later is required');
+  }
+  const checkpoint: A2aVerifyCheckpoint = Object.freeze({
+    count: amcpCheckpoint.count,
+    computedDigest: amcpCheckpoint.computedDigest,
+  });
+  const checkedAgainst = new Map<string, string>();
+  for (const record of read) {
+    // Named as the signature checker names a record's session.
+    const sessionId = String(record.event.session_id);
+    if (!checkedAgainst.has(sessionId)) {
+      checkedAgainst.set(sessionId, checkedAgainstOf(sessions, sessionId));
+    }
+  }
+  checkpointStates.set(checkpoint, {
+    amcp: amcpCheckpoint,
+    read,
+    countersignatureRequired,
+    checkedAgainst,
+    level2: anyLevel2,
+  });
   return {
     amcp,
     findings,
@@ -280,5 +396,41 @@ export function verifyA2aLedger(
     recordsAfterClose,
     unchecked: [...new Set(unchecked)],
     complete: amcp.complete && findings.length === 0 && unchecked.length === 0,
+    checkpoint,
   };
+}
+
+function resumedState(
+  checkpoint: A2aVerifyCheckpoint | undefined,
+  countersignatureRequired: boolean,
+  sessions: readonly SessionEvidence[],
+  level2: boolean,
+): A2aCheckpointState | undefined {
+  if (checkpoint === undefined) return undefined;
+  const state = checkpointStates.get(checkpoint);
+  if (state === undefined) {
+    throw new AmcpUsageError('resumeFrom must be the checkpoint a verification returned, not a made-up position');
+  }
+  // Whether every record must be countersigned decides what a-MCP found before the checkpoint, so a partition
+  // whose sessions now require it is verified whole.
+  if (state.countersignatureRequired !== countersignatureRequired) {
+    throw new AmcpUsageError(
+      'resumeFrom was made under another countersignature requirement; verify the whole partition instead',
+    );
+  }
+  if (state.level2 !== level2) {
+    throw new AmcpUsageError(
+      'resumeFrom was made with another answer to whether any Level-2 session is passed, so the signatures before it ' +
+        'were checked otherwise; verify the whole partition instead',
+    );
+  }
+  for (const [sessionId, then] of state.checkedAgainst) {
+    if (checkedAgainstOf(sessions, sessionId) !== then) {
+      throw new AmcpUsageError(
+        `session ${sessionId} is not passed as it was when resumeFrom was made (its level, version or key snapshot, ` +
+          'or whether it is passed at all); verify the whole partition instead',
+      );
+    }
+  }
+  return state;
 }
