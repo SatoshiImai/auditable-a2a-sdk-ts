@@ -194,4 +194,15 @@ describe('verifyA2aLedger going on from a checkpoint', () => {
     const resumed = verifyA2aLedger(copies.slice(6), sessions, { resumeFrom: first.checkpoint });
     expect(compared(resumed)).toEqual(compared(verifyA2aLedger(records, sessions)));
   });
+
+  it('reads every entry passed under one session id when it compares the sessions', async () => {
+    const { records, sessions } = await eventful();
+    const [one, ...others] = sessions;
+    if (one === undefined) throw new Error('no session');
+    const unversioned = { sessionId: one.sessionId, level: Level.L1 };
+    const first = verifyA2aLedger(records.slice(0, 4), [{ ...one, keySnapshot: { keys: [] } }, unversioned, ...others]);
+    expect(() =>
+      verifyA2aLedger(records.slice(4), [one, unversioned, ...others], { resumeFrom: first.checkpoint }),
+    ).toThrow(AmcpUsageError);
+  });
 });

@@ -101,6 +101,8 @@ interface A2aCheckpointState {
   countersignatureRequired: boolean;
   /** For each session a record before the checkpoint belongs to, what its signatures were checked against. */
   checkedAgainst: ReadonlyMap<string, string>;
+  /** Whether any Level-2 session was passed, which decides whether a-MCP had a signature checker. */
+  level2: boolean;
 }
 
 /** A value as one string, its object keys in order, so two equal snapshots read alike. */
@@ -120,9 +122,18 @@ function stable(value: unknown): string {
  * snapshot; or that it was not passed at all. a-MCP does not check again what came before a checkpoint, so a
  * session whose answer would differ now cannot be gone on with.
  */
-function checkedAgainstOf(session: SessionEvidence | undefined): string {
-  if (session === undefined) return 'absent';
-  return stable([session.level, session.version ?? null, session.attestationKeys ?? null, session.keySnapshot ?? null]);
+function checkedAgainstOf(sessions: readonly SessionEvidence[], sessionId: string): string {
+  // Every entry passed under the id: which of them a checker is built from is the verifier's to choose.
+  const entries = sessions.filter((session) => session.sessionId === sessionId);
+  if (entries.length === 0) return 'absent';
+  return stable(
+    entries.map((session) => [
+      session.level,
+      session.version ?? null,
+      session.attestationKeys ?? null,
+      session.keySnapshot ?? null,
+    ]),
+  );
 }
 
 // A checkpoint is a frozen handle; its state is held here, out of the caller's reach, so it cannot be made up.
@@ -216,7 +227,7 @@ export function verifyA2aLedger(
     : undefined;
   const countersignatureRequired =
     options.countersignatureRequired ?? sessions.some((session) => session.countersign === Countersign.HOST);
-  const resumed = resumedState(options.resumeFrom, countersignatureRequired, bySession);
+  const resumed = resumedState(options.resumeFrom, countersignatureRequired, sessions, anyLevel2);
 
   const amcp = verifyLedger(records, {
     ...(resumed === undefined ? {} : { resumeFrom: resumed.amcp }),
@@ -365,12 +376,19 @@ export function verifyA2aLedger(
   });
   const checkedAgainst = new Map<string, string>();
   for (const record of read) {
-    const sessionId = record.event.session_id;
-    if (typeof sessionId === 'string' && !checkedAgainst.has(sessionId)) {
-      checkedAgainst.set(sessionId, checkedAgainstOf(bySession.get(sessionId)));
+    // Named as the signature checker names a record's session.
+    const sessionId = String(record.event.session_id);
+    if (!checkedAgainst.has(sessionId)) {
+      checkedAgainst.set(sessionId, checkedAgainstOf(sessions, sessionId));
     }
   }
-  checkpointStates.set(checkpoint, { amcp: amcpCheckpoint, read, countersignatureRequired, checkedAgainst });
+  checkpointStates.set(checkpoint, {
+    amcp: amcpCheckpoint,
+    read,
+    countersignatureRequired,
+    checkedAgainst,
+    level2: anyLevel2,
+  });
   return {
     amcp,
     findings,
@@ -385,7 +403,8 @@ export function verifyA2aLedger(
 function resumedState(
   checkpoint: A2aVerifyCheckpoint | undefined,
   countersignatureRequired: boolean,
-  bySession: ReadonlyMap<string, SessionEvidence>,
+  sessions: readonly SessionEvidence[],
+  level2: boolean,
 ): A2aCheckpointState | undefined {
   if (checkpoint === undefined) return undefined;
   const state = checkpointStates.get(checkpoint);
@@ -399,8 +418,14 @@ function resumedState(
       'resumeFrom was made under another countersignature requirement; verify the whole partition instead',
     );
   }
+  if (state.level2 !== level2) {
+    throw new AmcpUsageError(
+      'resumeFrom was made before any Level-2 session was passed, so its signatures were not checked; verify the ' +
+        'whole partition instead',
+    );
+  }
   for (const [sessionId, then] of state.checkedAgainst) {
-    if (checkedAgainstOf(bySession.get(sessionId)) !== then) {
+    if (checkedAgainstOf(sessions, sessionId) !== then) {
       throw new AmcpUsageError(
         `session ${sessionId} is not passed as it was when resumeFrom was made (its level, version or key snapshot, ` +
           'or whether it is passed at all); verify the whole partition instead',
