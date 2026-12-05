@@ -324,8 +324,9 @@ const report = verifyA2aLedger(newRecords, sessions, { resumeFrom: first.checkpo
 Only a-MCP's recomputation goes on from where it stopped (its `resumeFrom`, with what its README says of it). The
 checks of §11 run again over every record read, against the sessions as you pass them then: a session that has
 ended since changes what they find. The checkpoint keeps of each record only the fields those checks read. It is
-made only by a verification, and is refused if made up, or once whether records must be countersigned has changed
-(verify the whole partition then).
+made only by a verification, and is refused if made up, once whether records must be countersigned has changed, or
+once a Level-2 session first appears (verify the whole partition then: a-MCP's verification of what came before was
+made without a signature checker, or under the other requirement).
 
 ### Notes
 

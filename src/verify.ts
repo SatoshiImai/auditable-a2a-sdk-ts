@@ -328,11 +328,15 @@ export function verifyA2aLedger(
     }
   }
 
+  const amcpCheckpoint = amcp.checkpoint;
+  if (amcpCheckpoint === undefined) {
+    throw new Error('a-MCP returned no checkpoint; auditable-mcp-sdk 0.5.1 or later is required');
+  }
   const checkpoint: A2aVerifyCheckpoint = Object.freeze({
-    count: amcp.checkpoint.count,
-    computedDigest: amcp.checkpoint.computedDigest,
+    count: amcpCheckpoint.count,
+    computedDigest: amcpCheckpoint.computedDigest,
   });
-  checkpointStates.set(checkpoint, { amcp: amcp.checkpoint, read, countersignatureRequired });
+  checkpointStates.set(checkpoint, { amcp: amcpCheckpoint, read, countersignatureRequired });
   return {
     amcp,
     findings,

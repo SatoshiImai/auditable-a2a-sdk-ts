@@ -152,4 +152,13 @@ describe('verifyA2aLedger going on from a checkpoint', () => {
       verifyA2aLedger(records.slice(3), sessions, { resumeFrom: first.checkpoint, countersignatureRequired: true }),
     ).toThrow(AmcpUsageError);
   });
+
+  it('refuses to go on once a Level-2 session first appears', async () => {
+    const { records, sessions } = await eventful();
+    const first = verifyA2aLedger(records.slice(0, 3), sessions);
+    const withLevel2 = [...sessions, { sessionId: 'level-2-session', level: Level.L2 }];
+    expect(() => verifyA2aLedger(records.slice(3), withLevel2, { resumeFrom: first.checkpoint })).toThrow(
+      AmcpUsageError,
+    );
+  });
 });
