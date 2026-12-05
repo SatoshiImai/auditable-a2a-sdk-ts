@@ -420,8 +420,8 @@ function resumedState(
   }
   if (state.level2 !== level2) {
     throw new AmcpUsageError(
-      'resumeFrom was made before any Level-2 session was passed, so its signatures were not checked; verify the ' +
-        'whole partition instead',
+      'resumeFrom was made with another answer to whether any Level-2 session is passed, so the signatures before it ' +
+        'were checked otherwise; verify the whole partition instead',
     );
   }
   for (const [sessionId, then] of state.checkedAgainst) {
