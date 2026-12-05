@@ -99,6 +99,30 @@ interface A2aCheckpointState {
   amcp: VerifyCheckpoint;
   read: readonly ReadRecord[];
   countersignatureRequired: boolean;
+  /** For each session a record before the checkpoint belongs to, what its signatures were checked against. */
+  checkedAgainst: ReadonlyMap<string, string>;
+}
+
+/** A value as one string, its object keys in order, so two equal snapshots read alike. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+/**
+ * What a session's records were checked against (§5.1): its level, the version it was opened for, and its key
+ * snapshot; or that it was not passed at all. a-MCP does not check again what came before a checkpoint, so a
+ * session whose answer would differ now cannot be gone on with.
+ */
+function checkedAgainstOf(session: SessionEvidence | undefined): string {
+  if (session === undefined) return 'absent';
+  return stable([session.level, session.version ?? null, session.attestationKeys ?? null, session.keySnapshot ?? null]);
 }
 
 // A checkpoint is a frozen handle; its state is held here, out of the caller's reach, so it cannot be made up.
@@ -110,10 +134,13 @@ const REPORT_FIELDS = ['mutates', 'egress', 'target_resource', 'action_context']
 
 function readOf(record: SealedRecord): ReadRecord {
   const event: Record<string, unknown> = {};
+  const source: unknown = record.event;
+  if (!isRecord(source)) return { seq: record.seq, event };
   const fields: readonly string[] =
-    record.event.action_type === EXECUTION_REPORT_ACTION_TYPE ? [...READ_FIELDS, ...REPORT_FIELDS] : READ_FIELDS;
+    source.action_type === EXECUTION_REPORT_ACTION_TYPE ? [...READ_FIELDS, ...REPORT_FIELDS] : READ_FIELDS;
   for (const field of fields) {
-    if (field in record.event) event[field] = record.event[field];
+    // A copy: a caller that changes its records afterwards does not change what a later verification reads.
+    if (field in source) event[field] = structuredClone(source[field]);
   }
   return { seq: record.seq, event };
 }
@@ -189,7 +216,7 @@ export function verifyA2aLedger(
     : undefined;
   const countersignatureRequired =
     options.countersignatureRequired ?? sessions.some((session) => session.countersign === Countersign.HOST);
-  const resumed = resumedState(options.resumeFrom, countersignatureRequired);
+  const resumed = resumedState(options.resumeFrom, countersignatureRequired, bySession);
 
   const amcp = verifyLedger(records, {
     ...(resumed === undefined ? {} : { resumeFrom: resumed.amcp }),
@@ -336,7 +363,14 @@ export function verifyA2aLedger(
     count: amcpCheckpoint.count,
     computedDigest: amcpCheckpoint.computedDigest,
   });
-  checkpointStates.set(checkpoint, { amcp: amcpCheckpoint, read, countersignatureRequired });
+  const checkedAgainst = new Map<string, string>();
+  for (const record of read) {
+    const sessionId = record.event.session_id;
+    if (typeof sessionId === 'string' && !checkedAgainst.has(sessionId)) {
+      checkedAgainst.set(sessionId, checkedAgainstOf(bySession.get(sessionId)));
+    }
+  }
+  checkpointStates.set(checkpoint, { amcp: amcpCheckpoint, read, countersignatureRequired, checkedAgainst });
   return {
     amcp,
     findings,
@@ -351,6 +385,7 @@ export function verifyA2aLedger(
 function resumedState(
   checkpoint: A2aVerifyCheckpoint | undefined,
   countersignatureRequired: boolean,
+  bySession: ReadonlyMap<string, SessionEvidence>,
 ): A2aCheckpointState | undefined {
   if (checkpoint === undefined) return undefined;
   const state = checkpointStates.get(checkpoint);
@@ -363,6 +398,14 @@ function resumedState(
     throw new AmcpUsageError(
       'resumeFrom was made under another countersignature requirement; verify the whole partition instead',
     );
+  }
+  for (const [sessionId, then] of state.checkedAgainst) {
+    if (checkedAgainstOf(bySession.get(sessionId)) !== then) {
+      throw new AmcpUsageError(
+        `session ${sessionId} is not passed as it was when resumeFrom was made (its level, version or key snapshot, ` +
+          'or whether it is passed at all); verify the whole partition instead',
+      );
+    }
   }
   return state;
 }

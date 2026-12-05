@@ -161,4 +161,37 @@ describe('verifyA2aLedger going on from a checkpoint', () => {
       AmcpUsageError,
     );
   });
+
+  it('refuses to go on once a session holding records before the checkpoint is passed otherwise', async () => {
+    const { records, sessions } = await eventful();
+    const first = verifyA2aLedger(records.slice(0, 4), sessions);
+    const [one, ...others] = sessions;
+    if (one === undefined) throw new Error('no session');
+    const snapshot = [{ ...one, keySnapshot: { keys: [] }, attestationKeys: 'https://agent.example/keys' }, ...others];
+    expect(() => verifyA2aLedger(records.slice(4), snapshot, { resumeFrom: first.checkpoint })).toThrow(AmcpUsageError);
+    expect(() => verifyA2aLedger(records.slice(4), others, { resumeFrom: first.checkpoint })).toThrow(AmcpUsageError);
+  });
+
+  it('goes on when a session is first seen after the checkpoint', async () => {
+    const { records, sessions } = await eventful();
+    const [one] = sessions;
+    if (one === undefined) throw new Error('no session');
+    const firstSession = records.filter((record) => record.event.session_id === one.sessionId);
+    const cut = records.indexOf(firstSession[0] as SealedRecord) + 1;
+    const first = verifyA2aLedger(records.slice(0, cut), [one]);
+    const resumed = verifyA2aLedger(records.slice(cut), sessions, { resumeFrom: first.checkpoint });
+    expect(compared(resumed)).toEqual(compared(verifyA2aLedger(records, sessions)));
+  });
+
+  it('reads what a record carried when it was read, whatever the caller changes afterwards', async () => {
+    const { records, sessions } = await eventful();
+    const copies = records.map((record) => structuredClone(record));
+    const first = verifyA2aLedger(copies.slice(0, 6), sessions);
+    for (const record of copies.slice(0, 6)) {
+      const context = record.event.action_context;
+      if (typeof context === 'object' && context !== null) (context as Record<string, unknown>).attemptId = 'changed';
+    }
+    const resumed = verifyA2aLedger(copies.slice(6), sessions, { resumeFrom: first.checkpoint });
+    expect(compared(resumed)).toEqual(compared(verifyA2aLedger(records, sessions)));
+  });
 });
