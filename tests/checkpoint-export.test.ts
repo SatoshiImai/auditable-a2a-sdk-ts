@@ -2,6 +2,7 @@
 
 import { AmcpUsageError, CheckpointRefused, exportCheckpoint, type SealedRecord } from 'auditable-mcp-sdk';
 import { describe, expect, it } from 'vitest';
+import packageJson from '../package.json';
 import {
   type A2aVerifyCheckpoint,
   type A2aVerifyReport,
@@ -140,5 +141,26 @@ describe('a checkpoint of a partition refused on export or import', () => {
     const checkpoint = verifyA2aLedger(records, sessions).checkpoint;
 
     expect(() => exportCheckpoint(checkpoint, { context: CONTEXT })).toThrow(CheckpointRefused);
+  });
+});
+
+describe('a checkpoint of a partition, read back whole or not at all', () => {
+  it('is refused when it carries less of what was read than its a-MCP checkpoint counts', async () => {
+    const { serialized } = await exported(5);
+    const cut = rewritten(serialized, (w) => (w.state as { read: unknown[] }).read.pop());
+
+    expect(() => importA2aCheckpoint(cut, { trust: 'storage', context: CONTEXT })).toThrow(CheckpointRefused);
+  });
+
+  it('is refused as CheckpointRefused, however deep it nests', async () => {
+    const { serialized } = await exported(5);
+    const digest = (JSON.parse(serialized) as { computedDigest: string }).computedDigest;
+    const deep = serialized.replaceAll(JSON.stringify(digest), `${'['.repeat(100_000)}"x"${']'.repeat(100_000)}`);
+
+    expect(() => importA2aCheckpoint(deep, { trust: 'storage', context: CONTEXT })).toThrow(CheckpointRefused);
+  });
+
+  it('is written under the package version, so an upgrade sets every kept checkpoint aside', () => {
+    expect(VERSION).toBe(packageJson.version);
   });
 });

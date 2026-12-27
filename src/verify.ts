@@ -537,6 +537,16 @@ export function exportA2aCheckpoint(checkpoint: A2aVerifyCheckpoint, options: Ex
  *   written by `exportA2aCheckpoint` of this SDK version over a-MCP of the version this SDK runs on.
  */
 export function importA2aCheckpoint(serialized: string, options: ImportA2aCheckpointOptions): A2aVerifyCheckpoint {
+  try {
+    return a2aCheckpointFrom(serialized, options);
+  } catch (error) {
+    if (error instanceof CheckpointRefused) throw error;
+    // A text nested past what the engine can walk, or otherwise not of this SDK's form.
+    throw new CheckpointRefused(`a checkpoint does not read back: ${error instanceof Error ? error.name : 'error'}`);
+  }
+}
+
+function a2aCheckpointFrom(serialized: string, options: ImportA2aCheckpointOptions): A2aVerifyCheckpoint {
   if (options?.trust !== 'storage') {
     throw new CheckpointRefused("a checkpoint is imported only when the caller trusts its storage (trust: 'storage')");
   }
@@ -560,14 +570,20 @@ export function importA2aCheckpoint(serialized: string, options: ImportA2aCheckp
   }
   if (typeof written.amcp !== 'string') throw new CheckpointRefused('a checkpoint carries a-MCP checkpoint as text');
   const amcp = importCheckpoint(written.amcp, { trust: 'storage', context });
-  if (written.count !== amcp.count || written.computedDigest !== amcp.computedDigest) {
+  if (written.count !== amcp.count || JSON.stringify(written.computedDigest) !== JSON.stringify(amcp.computedDigest)) {
     throw new CheckpointRefused('a checkpoint does not say the count and digest its a-MCP checkpoint holds');
   }
   const state = objectOf(written.state, 'state');
   const read = arrayOf(state.read, 'state.read').map((item, index) => {
     const record = objectOf(item, `state.read[${index}]`);
+    if (record.seq === undefined) throw new CheckpointRefused(`state.read[${index}].seq is missing`);
     return { seq: record.seq as number, event: objectOf(record.event, `state.read[${index}].event`) };
   });
+  if (read.length !== amcp.count) {
+    throw new CheckpointRefused(
+      'a checkpoint does not carry what was read of every record its a-MCP checkpoint counts',
+    );
+  }
   const checkedAgainst = new Map(
     arrayOf(state.checkedAgainst, 'state.checkedAgainst').map((item, index) => {
       const pair = arrayOf(item, `state.checkedAgainst[${index}]`);
