@@ -5,8 +5,11 @@
 
 import {
   AmcpUsageError,
+  CheckpointRefused,
   type CountersignatureChecker,
   type ExpectedIdentity,
+  exportCheckpoint,
+  importCheckpoint,
   KeyRegistryVerifier,
   KeyRole,
   type SealedRecord,
@@ -19,6 +22,7 @@ import { EXECUTION_REPORT_ACTION_TYPE, isExecutionReport } from './execution-rep
 import { registryFromJwks } from './keys';
 import { Countersign, EXTENSION_URI, Level } from './models';
 import type { SessionState } from './session-store';
+import { VERSION } from './version';
 
 /** This extension's findings (§11), each with the a-MCP Tier-1 code a consumer that knows only a-MCP reads. */
 export const A2aFinding = {
@@ -433,4 +437,156 @@ function resumedState(
     }
   }
   return state;
+}
+
+/** Exporting a checkpoint of `verifyA2aLedger`. */
+export interface ExportA2aCheckpointOptions {
+  /**
+   * What the checkpoint is of, as the caller names it (the partition): an import must name it alike. It tells one
+   * partition's checkpoint from another's; it is stored as written and defends nothing.
+   */
+  context: string;
+}
+
+/** Importing a checkpoint of `verifyA2aLedger`. */
+export interface ImportA2aCheckpointOptions {
+  /**
+   * The caller trusts where the checkpoint was kept as it trusts this verifier's memory. Required: nothing in the
+   * text proves this verifier computed it, so whoever can write the store can make it say anything.
+   */
+  trust: 'storage';
+  /** As named when it was exported. */
+  context: string;
+}
+
+const CHECKPOINT_FORMAT = 'auditable-a2a-checkpoint/1';
+const CHECKPOINT_SDK = `auditable-a2a-sdk-ts@${VERSION}`;
+
+/** A value written as JSON as it is, or refused: one JSON would not give back alike. */
+function jsonValue(value: unknown, where: string): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new CheckpointRefused(`${where} is a number JSON cannot hold`);
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((item, index) => jsonValue(item, `${where}[${index}]`));
+  if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, jsonValue(item, `${where}.${key}`)]),
+    );
+  }
+  throw new CheckpointRefused(`${where} is a ${typeof value} JSON cannot hold`);
+}
+
+function contextOf(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new CheckpointRefused('a checkpoint is exported and imported under a context, a non-empty string');
+  }
+  return value;
+}
+
+function objectOf(value: unknown, where: string): Record<string, unknown> {
+  if (!isRecord(value)) throw new CheckpointRefused(`${where} is not an object`);
+  return value;
+}
+
+function arrayOf(value: unknown, where: string): unknown[] {
+  if (!Array.isArray(value)) throw new CheckpointRefused(`${where} is not an array`);
+  return value;
+}
+
+/**
+ * Write a checkpoint `verifyA2aLedger` returned as text, to be kept outside this process and read back by
+ * `importA2aCheckpoint` in a process running this same SDK version. It carries a-MCP's checkpoint, exported under the
+ * same context, and what §11's checks read of each record, so it grows with the partition.
+ *
+ * @throws {CheckpointRefused} If `checkpoint` is not one a verification returned, `context` is empty, or a record
+ *   read holds a value JSON cannot hold.
+ */
+export function exportA2aCheckpoint(checkpoint: A2aVerifyCheckpoint, options: ExportA2aCheckpointOptions): string {
+  const state = checkpointStates.get(checkpoint);
+  if (state === undefined) {
+    throw new CheckpointRefused('only a checkpoint a verification returned is exported');
+  }
+  const context = contextOf(options?.context);
+  return JSON.stringify({
+    format: CHECKPOINT_FORMAT,
+    sdk: CHECKPOINT_SDK,
+    context,
+    count: checkpoint.count,
+    computedDigest: jsonValue(checkpoint.computedDigest, 'the computed digest'),
+    amcp: exportCheckpoint(state.amcp, { context }),
+    state: {
+      read: jsonValue(
+        state.read.map((record) => ({ seq: record.seq, event: record.event })),
+        'a record read',
+      ),
+      countersignatureRequired: state.countersignatureRequired,
+      checkedAgainst: [...state.checkedAgainst],
+      level2: state.level2,
+    },
+  });
+}
+
+/**
+ * Read a checkpoint `exportA2aCheckpoint` wrote back, as one to pass as `resumeFrom`: going on from it reports what
+ * going on from the checkpoint that was exported would. The caller vouches for where it was kept
+ * (`trust: 'storage'`); its a-MCP checkpoint is read back under the same trust and context.
+ *
+ * @throws {CheckpointRefused} If `trust` is not `'storage'`, `context` differs or is empty, or the text was not
+ *   written by `exportA2aCheckpoint` of this SDK version over a-MCP of the version this SDK runs on.
+ */
+export function importA2aCheckpoint(serialized: string, options: ImportA2aCheckpointOptions): A2aVerifyCheckpoint {
+  if (options?.trust !== 'storage') {
+    throw new CheckpointRefused("a checkpoint is imported only when the caller trusts its storage (trust: 'storage')");
+  }
+  const context = contextOf(options.context);
+  if (typeof serialized !== 'string') throw new CheckpointRefused('a checkpoint is text');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(serialized);
+  } catch {
+    throw new CheckpointRefused('a checkpoint is not JSON');
+  }
+  const written = objectOf(parsed, 'a checkpoint');
+  if (written.format !== CHECKPOINT_FORMAT) {
+    throw new CheckpointRefused(`a checkpoint of format ${String(written.format)} is not one this SDK reads`);
+  }
+  if (written.sdk !== CHECKPOINT_SDK) {
+    throw new CheckpointRefused(`a checkpoint written by ${String(written.sdk)} is read back only by that SDK`);
+  }
+  if (written.context !== context) {
+    throw new CheckpointRefused('a checkpoint is imported under the context it was exported under');
+  }
+  if (typeof written.amcp !== 'string') throw new CheckpointRefused('a checkpoint carries a-MCP checkpoint as text');
+  const amcp = importCheckpoint(written.amcp, { trust: 'storage', context });
+  if (written.count !== amcp.count || written.computedDigest !== amcp.computedDigest) {
+    throw new CheckpointRefused('a checkpoint does not say the count and digest its a-MCP checkpoint holds');
+  }
+  const state = objectOf(written.state, 'state');
+  const read = arrayOf(state.read, 'state.read').map((item, index) => {
+    const record = objectOf(item, `state.read[${index}]`);
+    return { seq: record.seq as number, event: objectOf(record.event, `state.read[${index}].event`) };
+  });
+  const checkedAgainst = new Map(
+    arrayOf(state.checkedAgainst, 'state.checkedAgainst').map((item, index) => {
+      const pair = arrayOf(item, `state.checkedAgainst[${index}]`);
+      if (pair.length !== 2 || typeof pair[0] !== 'string' || typeof pair[1] !== 'string') {
+        throw new CheckpointRefused(`state.checkedAgainst[${index}] is not a pair of strings`);
+      }
+      return [pair[0], pair[1]] as const;
+    }),
+  );
+  if (typeof state.countersignatureRequired !== 'boolean' || typeof state.level2 !== 'boolean') {
+    throw new CheckpointRefused('state is not of the form this SDK writes');
+  }
+  const checkpoint: A2aVerifyCheckpoint = Object.freeze({ count: amcp.count, computedDigest: amcp.computedDigest });
+  checkpointStates.set(checkpoint, {
+    amcp,
+    read,
+    countersignatureRequired: state.countersignatureRequired,
+    checkedAgainst,
+    level2: state.level2,
+  });
+  return checkpoint;
 }
