@@ -101,7 +101,11 @@ export {
   A2aFinding,
   type A2aVerifyCheckpoint,
   type A2aVerifyReport,
+  type ExportA2aCheckpointOptions,
+  exportA2aCheckpoint,
   type Finding,
+  type ImportA2aCheckpointOptions,
+  importA2aCheckpoint,
   type RecordAfterClose,
   type SessionEvidence,
   TIER1_FALLBACK,
@@ -109,4 +113,6 @@ export {
   verifyA2aLedger,
 } from './verify';
 
-export const VERSION = '0.1.3';
+import { VERSION as SDK_VERSION } from './version';
+
+export const VERSION = SDK_VERSION;

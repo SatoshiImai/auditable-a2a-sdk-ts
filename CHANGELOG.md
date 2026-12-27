@@ -3,6 +3,15 @@
 Changes to the Auditable A2A TypeScript SDK. A package version 0.X.Y implements the extension
 `auditable-a2a/0.X`; Y counts the package's own fixes and dependency updates.
 
+## 0.1.4 - 2026-12-27
+
+- **A checkpoint can be kept outside the process.** `exportA2aCheckpoint` writes a checkpoint `verifyA2aLedger`
+  returned as text, carrying a-MCP's checkpoint, and `importA2aCheckpoint` reads it back as one to pass as
+  `resumeFrom`. An import requires the caller to vouch for the storage (`trust: 'storage'`) and to name the same
+  `context`, and reads back only text this SDK wrote at this version. A refusal is a-MCP's `CheckpointRefused`.
+  Nothing else changes.
+- Depends on `auditable-mcp-sdk` `v0.5.2`, which adds the export and import to a-MCP's checkpoint.
+
 ## 0.1.3 - 2026-12-05
 
 - **Verification goes on from a checkpoint.** `verifyA2aLedger` returns a `checkpoint` and takes `resumeFrom`: given

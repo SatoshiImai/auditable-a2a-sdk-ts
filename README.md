@@ -331,6 +331,23 @@ checkpoint is passed otherwise
 check again the signatures before the checkpoint, which were checked against the sessions as they were. A session
 first seen after the checkpoint is no reason to refuse.
 
+A checkpoint can be kept outside the process. `exportA2aCheckpoint` writes it as text, carrying a-MCP's checkpoint
+exported under the same context; `importA2aCheckpoint` reads it back as one to pass as `resumeFrom`, and going on
+from it reports what going on from the exported checkpoint would.
+
+```ts
+const text = exportA2aCheckpoint(first.checkpoint, { context: partitionId });
+// in another process running this same SDK version
+const resumeFrom = importA2aCheckpoint(text, { trust: 'storage', context: partitionId });
+const report = verifyA2aLedger(newRecords, sessions, { resumeFrom });
+```
+
+What a-MCP's README says of a kept checkpoint holds here too: it is read back only when you vouch for its storage
+(`trust: 'storage'`) under the same `context`, and only by this SDK at this version over the a-MCP SDK it depends
+on; a refusal is a-MCP's `CheckpointRefused`; an older checkpoint is safe; and a partition cut back past it is told
+from its tail with the checkpoint's `computedDigest` as the anchor. The text also holds the fields §11's checks read
+of every record, so it grows with the partition.
+
 ### Notes
 
 - The JS SDK writes a streaming response's `A2A-Extensions` before the stored Task can be read, so a later request
